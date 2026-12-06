@@ -1,0 +1,363 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Saldo Migratório - Região de Coimbra</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #fff7fa;
+      color: #63384d;
+    }
+
+    header {
+      text-align: center;
+      padding: 25px 12px 12px;
+    }
+
+    h1 {
+      color: #a83268;
+      margin-bottom: 8px;
+    }
+
+    .subtitulo {
+      color: #80566b;
+      font-size: 15px;
+    }
+
+    .mapas {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      padding: 15px;
+      max-width: 1400px;
+      margin: auto;
+    }
+
+    .painel {
+      background: white;
+      border: 1px solid #f0c5d8;
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 2px 8px #00000012;
+    }
+
+    h2 {
+      text-align: center;
+      color: #a83268;
+      margin: 5px 0 12px;
+    }
+
+    .mapa {
+      height: 570px;
+      width: 100%;
+      border-radius: 8px;
+    }
+
+    .legenda {
+      background: white;
+      padding: 10px 13px;
+      line-height: 1.7;
+      border-radius: 8px;
+      box-shadow: 0 1px 5px #00000030;
+      font-size: 12px;
+    }
+
+    .amostra {
+      display: inline-block;
+      width: 15px;
+      height: 15px;
+      margin-right: 6px;
+      vertical-align: middle;
+      border: 1px solid #bd7898;
+    }
+
+    .nome-municipio {
+      background: transparent;
+      border: none;
+      color: #54253d;
+      font-size: 10px;
+      font-weight: bold;
+      text-align: center;
+      white-space: nowrap;
+      text-shadow:
+        -1px -1px white,
+         1px -1px white,
+        -1px  1px white,
+         1px  1px white;
+    }
+
+    #mensagem {
+      text-align: center;
+      padding: 12px;
+      color: #80566b;
+      font-size: 14px;
+    }
+
+    footer {
+      text-align: center;
+      padding: 15px;
+      font-size: 13px;
+      color: #80566b;
+    }
+
+    @media (max-width: 800px) {
+      .mapas {
+        grid-template-columns: 1fr;
+      }
+
+      .mapa {
+        height: 450px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h1>Saldo Migratório — Região de Coimbra</h1>
+  <div class="subtitulo">
+    Comparação da taxa de saldo migratório entre 2011 e 2021
+  </div>
+  <div class="subtitulo">
+    Valores em percentagem (%)
+  </div>
+</header>
+
+<div class="mapas">
+  <section class="painel">
+    <h2>2011</h2>
+    <div id="mapa2011" class="mapa"></div>
+  </section>
+
+  <section class="painel">
+    <h2>2021</h2>
+    <div id="mapa2021" class="mapa"></div>
+  </section>
+</div>
+
+<div id="mensagem">A carregar os municípios...</div>
+
+<footer>
+  Fonte dos limites administrativos: Direção-Geral do Território (DGT).
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+const valores = {
+  "Arganil": {2011: 0.48, 2021: -0.95},
+  "Cantanhede": {2011: 0.10, 2021: 0.04},
+  "Coimbra": {2011: -0.01, 2021: 3.58},
+  "Condeixa-a-Nova": {2011: 0.76, 2021: 0.30},
+  "Figueira da Foz": {2011: 0.52, 2021: 3.00},
+  "Góis": {2011: 1.90, 2021: -0.53},
+  "Lousã": {2011: -0.05, 2021: 0.53},
+  "Mealhada": {2011: 0.00, 2021: 0.26},
+  "Mira": {2011: 0.55, 2021: -0.67},
+  "Miranda do Corvo": {2011: 0.86, 2021: 0.27},
+  "Montemor-o-Velho": {2011: -0.11, 2021: 0.22},
+  "Mortágua": {2011: -0.16, 2021: -0.66},
+  "Oliveira do Hospital": {2011: -0.36, 2021: 0.23},
+  "Pampilhosa da Serra": {2011: 0.11, 2021: -16.29},
+  "Penacova": {2011: -0.86, 2021: 1.66},
+  "Penela": {2011: 0.33, 2021: -0.57},
+  "Soure": {2011: -0.11, 2021: 0.67},
+  "Tábua": {2011: 0.79, 2021: -0.67},
+  "Vila Nova de Poiares": {2011: 1.70, 2021: 1.06}
+};
+
+function normalizar(texto) {
+  return String(texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function encontrarMunicipio(feature) {
+  const propriedades = feature.properties || {};
+
+  const entradaMunicipio = Object.entries(propriedades)
+    .find(([chave]) => normalizar(chave) === "municipio");
+
+  if (!entradaMunicipio) return null;
+
+  const nomeGeografico = entradaMunicipio[1];
+
+  if (typeof nomeGeografico !== "string") return null;
+
+  const nomeNormalizado = normalizar(nomeGeografico);
+
+  return Object.keys(valores).find(
+    nome => normalizar(nome) === nomeNormalizado
+  ) || null;
+}
+
+function criarMapa(elemento, ano) {
+  const mapa = L.map(elemento, {
+    scrollWheelZoom: false
+  });
+
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    attribution: '&copy; OpenStreetMap &copy; CARTO'
+  }).addTo(mapa);
+
+  return mapa;
+}
+
+const mapa2011 = criarMapa("mapa2011", 2011);
+const mapa2021 = criarMapa("mapa2021", 2021);
+
+const rosa = [
+  "#fff0f5",
+  "#fbd5e4",
+  "#f4b0ce",
+  "#e987b5",
+  "#d95b98",
+  "#bd3478",
+  "#92205b",
+  "#681342"
+];
+
+function obterCor(valor) {
+  const intensidade = Math.abs(valor);
+
+  if (intensidade < 0.1) return rosa[0];
+  if (intensidade < 0.5) return rosa[1];
+  if (intensidade < 1) return rosa[2];
+  if (intensidade < 2) return rosa[3];
+  if (intensidade < 4) return rosa[4];
+  if (intensidade < 7) return rosa[5];
+  if (intensidade < 12) return rosa[6];
+  return rosa[7];
+}
+
+function criarLegenda() {
+  const legenda = L.control({position: "bottomright"});
+
+  legenda.onAdd = function() {
+    const div = L.DomUtil.create("div", "legenda");
+
+    const intervalos = [
+      ["0 a 0,09%", rosa[0]],
+      ["0,1 a 0,49%", rosa[1]],
+      ["0,5 a 0,99%", rosa[2]],
+      ["1 a 1,99%", rosa[3]],
+      ["2 a 3,99%", rosa[4]],
+      ["4 a 6,99%", rosa[5]],
+      ["7 a 11,99%", rosa[6]],
+      ["12% ou mais", rosa[7]]
+    ];
+
+    div.innerHTML = "<strong>Valor absoluto da taxa</strong><br>";
+
+    intervalos.forEach(([texto, cor]) => {
+      div.innerHTML +=
+        '<span class="amostra" style="background:' + cor + '"></span>' +
+        texto + "<br>";
+    });
+
+    div.innerHTML += "<small>Os tons representam a intensidade, independentemente do sinal.</small>";
+
+    return div;
+  };
+
+  return legenda;
+}
+
+function adicionarMunicipios(mapa, geojson, ano) {
+  const encontrados = new Set();
+
+  const camada = L.geoJSON(geojson, {
+    filter: function(feature) {
+      return encontrarMunicipio(feature) !== null;
+    },
+
+    style: function(feature) {
+      const nome = encontrarMunicipio(feature);
+      const valor = valores[nome][ano];
+
+      encontrados.add(nome);
+
+      return {
+        fillColor: obterCor(valor),
+        weight: 1.2,
+        opacity: 1,
+        color: "#a83268",
+        fillOpacity: 0.78
+      };
+    },
+
+    onEachFeature: function(feature, layer) {
+      const nome = encontrarMunicipio(feature);
+      const valor = valores[nome][ano];
+
+      layer.bindTooltip(
+        nome + ": " + valor.toFixed(2).replace(".", ",") + "%",
+        {sticky: true}
+      );
+
+      const centro = layer.getBounds().getCenter();
+
+      L.marker(centro, {
+        interactive: false,
+        icon: L.divIcon({
+          className: "nome-municipio",
+          html: nome,
+          iconSize: [115, 18],
+          iconAnchor: [57, 9]
+        })
+      }).addTo(mapa);
+    }
+  }).addTo(mapa);
+
+  if (camada.getBounds().isValid()) {
+    mapa.fitBounds(camada.getBounds(), {padding: [10, 10]});
+  }
+
+  criarLegenda().addTo(mapa);
+
+  return encontrados;
+}
+
+async function carregarTodosOsMunicipios() {
+  const endereco =
+    "https://ogcapi.dgterritorio.gov.pt/collections/municipios/items?f=json&limit=1000";
+
+  try {
+    const resposta = await fetch(endereco);
+
+    if (!resposta.ok) {
+      throw new Error("Não foi possível obter os limites geográficos.");
+    }
+
+    const geojson = await resposta.json();
+
+    const encontrados2011 = adicionarMunicipios(mapa2011, geojson, 2011);
+    const encontrados2021 = adicionarMunicipios(mapa2021, geojson, 2021);
+
+    document.getElementById("mensagem").textContent =
+      "Municípios encontrados: " +
+      encontrados2011.size + " em 2011 e " +
+      encontrados2021.size + " em 2021 (de 19 esperados).";
+
+  } catch (erro) {
+    document.getElementById("mensagem").textContent =
+      "Ocorreu um erro ao carregar os municípios. Atualiza a página ou avisa-me.";
+    console.error(erro);
+  }
+}
+
+carregarTodosOsMunicipios();
+</script>
+
+</body>
+</html>
